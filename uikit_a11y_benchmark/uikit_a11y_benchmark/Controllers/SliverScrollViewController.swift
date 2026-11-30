@@ -225,4 +225,40 @@ extension SliverScrollViewController: UITableViewDelegate {
             "[SliverScroll] contentOffset.y=\(scrollView.contentOffset.y, format: .fixed(precision: 1))"
         )
     }
+
+    // Diagnostic for the "focus lands on a row under the collapsed bar" case:
+    // after a scroll settles, log UIKit's own notion of visible rows next to
+    // the top inset that the bar occupies, so "within bounds" can be compared
+    // with "actually uncovered". Console only.
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        logVisibleRows(scrollView, reason: "didEndDecelerating")
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        logVisibleRows(scrollView, reason: "didEndScrollingAnimation")
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { logVisibleRows(scrollView, reason: "didEndDragging") }
+    }
+
+    private func logVisibleRows(_ scrollView: UIScrollView, reason: String) {
+        guard scrollView === tableView else { return }
+        let visible = tableView.indexPathsForVisibleRows ?? []
+        let first = visible.first.map { "Sliver Item \($0.row + 1)" } ?? "none"
+        let last = visible.last.map { "Sliver Item \($0.row + 1)" } ?? "none"
+        let insetTop = scrollView.adjustedContentInset.top
+        let offsetY = scrollView.contentOffset.y
+        // Rows whose bottom edge is above (offsetY + insetTop) are under the bar.
+        let coveredCount = visible.filter { ip in
+            let r = tableView.rectForRow(at: ip)
+            return r.maxY <= offsetY + insetTop
+        }.count
+        let message = String(
+            format: "[SliverScroll] %@ visibleRows=%@…%@ (%d) adjustedInset.top=%.0f contentOffset.y=%.0f rowsFullyUnderBar=%d",
+            reason, first, last, visible.count, insetTop, offsetY, coveredCount
+        )
+        Self.logger.info("\(message, privacy: .public)")
+        print(message)
+    }
 }
