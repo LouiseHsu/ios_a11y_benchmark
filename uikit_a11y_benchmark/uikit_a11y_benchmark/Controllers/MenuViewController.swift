@@ -44,6 +44,11 @@ final class MenuViewController: UIViewController {
             subtitle: "UITableViewController, 100 default cells, nothing else. For isolating VoiceOver scroll-status behaviour.",
             makeViewController: { StockTableControlViewController(style: .plain) }
         ),
+        Destination(
+            title: "Control: hosted table",
+            subtitle: "UITableView as a subview of a UIViewController; headerHeight / headerLabelCount toggles. Diagnostic.",
+            makeViewController: { HostedTableControlViewController() }
+        ),
     ]
 
     override func viewDidLoad() {
@@ -146,6 +151,99 @@ final class StockTableControlViewController: UITableViewController {
         var content = cell.defaultContentConfiguration()
         content.text = "Item #\(indexPath.row)"
         content.secondaryText = "Control row \(indexPath.row + 1) of \(Self.rowCount)"
+        cell.contentConfiguration = content
+        return cell
+    }
+}
+
+// MARK: - HostedTableControlViewController (diagnostic, temporary)
+
+/// Second control: the same 100-row table, but hosted the way Scroll Baseline
+/// hosts it — a `UITableView` subview of a plain `UIViewController` — with two
+/// knobs that walk it toward Scroll Baseline's layout one structural step at a
+/// time. Flip them in order:
+///
+///   D. headerHeight = 0,   headerLabelCount = 0  → subview-hosted, full height
+///   E. headerHeight = 230, headerLabelCount = 0  → table pushed down by an
+///                                                  empty, non-focusable header
+///   F. headerHeight = 230, headerLabelCount = 5  → header holds five focusable
+///                                                  UILabels like Scroll Baseline
+///
+/// Whichever step first goes silent on upward page scrolls is the structural
+/// cause. Not a fixture; no Flutter twin; remove when done.
+final class HostedTableControlViewController: UIViewController, UITableViewDataSource {
+
+    private static let headerHeight: CGFloat = 0
+    private static let headerLabelCount = 0
+
+    private static let cellReuseIdentifier = "HostedTableControlCell"
+    private static let rowCount = 100
+
+    private let headerView = UIView()
+    private let tableView = UITableView(frame: .zero, style: .plain)
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Control: hosted table"
+        view.backgroundColor = .systemBackground
+
+        headerView.translatesAutoresizingMaskIntoConstraints = false
+        headerView.backgroundColor = .secondarySystemBackground
+        view.addSubview(headerView)
+
+        if Self.headerLabelCount > 0 {
+            let stack = UIStackView()
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            stack.axis = .vertical
+            stack.spacing = 4
+            for i in 0..<Self.headerLabelCount {
+                let label = UILabel()
+                label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+                label.text = "Header label \(i + 1)"
+                stack.addArrangedSubview(label)
+            }
+            headerView.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.topAnchor.constraint(equalTo: headerView.topAnchor, constant: 10),
+                stack.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16),
+                stack.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -16),
+            ])
+        }
+
+        tableView.translatesAutoresizingMaskIntoConstraints = false
+        tableView.dataSource = self
+        tableView.rowHeight = 72
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: Self.cellReuseIdentifier)
+        view.addSubview(tableView)
+
+        // With headerHeight == 0 the table is pinned to view.top, exactly like a
+        // UITableViewController's view; otherwise it starts below the header,
+        // which itself starts at the safe area, like Scroll Baseline.
+        let headerTop: NSLayoutYAxisAnchor = Self.headerHeight == 0
+            ? view.topAnchor
+            : view.safeAreaLayoutGuide.topAnchor
+        NSLayoutConstraint.activate([
+            headerView.topAnchor.constraint(equalTo: headerTop),
+            headerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            headerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            headerView.heightAnchor.constraint(equalToConstant: Self.headerHeight),
+
+            tableView.topAnchor.constraint(equalTo: headerView.bottomAnchor),
+            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        Self.rowCount
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: Self.cellReuseIdentifier, for: indexPath)
+        var content = cell.defaultContentConfiguration()
+        content.text = "Item #\(indexPath.row)"
+        content.secondaryText = "Hosted control row \(indexPath.row + 1) of \(Self.rowCount)"
         cell.contentConfiguration = content
         return cell
     }
