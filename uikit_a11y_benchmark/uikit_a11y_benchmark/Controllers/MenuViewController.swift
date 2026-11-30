@@ -38,6 +38,12 @@ final class MenuViewController: UIViewController {
             subtitle: "Collapsing large title, 60-row table, footer & floating button",
             makeViewController: { SliverScrollViewController() }
         ),
+        // DIAGNOSTIC CONTROL, NOT A FIXTURE. No Flutter twin. Remove when done.
+        Destination(
+            title: "Control: stock table",
+            subtitle: "UITableViewController, 100 default cells, nothing else. For isolating VoiceOver scroll-status behaviour.",
+            makeViewController: { StockTableControlViewController(style: .plain) }
+        ),
     ]
 
     override func viewDidLoad() {
@@ -109,5 +115,38 @@ extension MenuViewController: UITableViewDelegate {
         let destination = destinations[indexPath.row]
         let viewController = destination.makeViewController()
         navigationController?.pushViewController(viewController, animated: true)
+    }
+}
+
+// MARK: - StockTableControlViewController (diagnostic, temporary)
+
+/// The minimum possible UIKit table: a `UITableViewController` with 100
+/// default-configured cells and no delegate overrides, no header, no sibling
+/// scroll views, no per-frame logging. If a VoiceOver behaviour reproduces
+/// here it is UIKit's; if it does not, the difference lives in whatever
+/// `ScrollBaselineViewController` adds. Not a fixture and has no Flutter twin.
+final class StockTableControlViewController: UITableViewController {
+
+    private static let cellReuseIdentifier = "StockTableControlCell"
+    private static let rowCount = 100
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Control: stock table"
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: Self.cellReuseIdentifier)
+        tableView.rowHeight = 72
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        Self.rowCount
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: Self.cellReuseIdentifier, for: indexPath)
+        var content = cell.defaultContentConfiguration()
+        content.text = "Item #\(indexPath.row)"
+        content.secondaryText = "Control row \(indexPath.row + 1) of \(Self.rowCount)"
+        cell.contentConfiguration = content
+        return cell
     }
 }
