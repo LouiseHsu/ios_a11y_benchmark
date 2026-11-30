@@ -38,7 +38,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                 kind, label, value, traits, frame.origin.x, frame.origin.y, frame.width, frame.height
             )
             Self.focusLogger.info("\(message, privacy: .public)")
-            print(message)
         }
     }
 
