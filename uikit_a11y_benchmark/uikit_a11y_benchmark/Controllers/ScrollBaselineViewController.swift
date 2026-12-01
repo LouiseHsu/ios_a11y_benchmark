@@ -42,6 +42,11 @@ final class ScrollBaselineViewController: UIViewController {
     private var gestureStartOffsetY: CGFloat = 0
     private var lastScrollDeltaY: CGFloat = 0
     private var lastTapped = "none"
+    // Horizontal chip strip: its own page step and viewport width, so a results
+    // sheet can derive the strip's page count (content width is a constant:
+    // chipCount*120 + (chipCount-1)*8 + 2*16 = 2584 pt).
+    private var stripGestureStartX: CGFloat = 0
+    private var lastStripDeltaX: CGFloat = 0
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -119,9 +124,11 @@ final class ScrollBaselineViewController: UIViewController {
         chipCollectionView.showsHorizontalScrollIndicator = true
         // Keep the status-bar tap targeting the table, not this strip.
         chipCollectionView.scrollsToTop = false
-        // Delegate intentionally left nil so this strip never reaches the
-        // scroll-view delegate methods that feed the table metrics.
+        // Delegate set only to read the strip's own scroll step; every
+        // UIScrollViewDelegate method below guards on identity so the strip
+        // never feeds the table metrics.
         chipCollectionView.dataSource = self
+        chipCollectionView.delegate = self
         chipCollectionView.register(ChipCell.self, forCellWithReuseIdentifier: Self.chipCellReuseIdentifier)
         view.addSubview(chipCollectionView)
 
@@ -165,10 +172,12 @@ final class ScrollBaselineViewController: UIViewController {
         // announces rows floor(kS/72)+1 to ceil((kS+V)/72) and focuses the
         // first intersecting row.
         scrollLabel.text = String(
-            format: "last scroll: %.0f pt = %.0f%% of %.0f pt viewport",
+            format: "last scroll: %.0f pt = %.0f%% of %.0f pt viewport · strip: %.0f pt of %.0f pt",
             deltaY,
             ratio * 100.0,
-            viewportHeight
+            viewportHeight,
+            lastStripDeltaX,
+            chipCollectionView.frame.size.width
         )
         lastTappedLabel.text = "last tapped: \(lastTapped)"
     }
@@ -262,11 +271,24 @@ extension ScrollBaselineViewController: UITableViewDelegate {
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        if scrollView === chipCollectionView {
+            stripGestureStartX = scrollView.contentOffset.x
+            return
+        }
         guard scrollView === tableView else { return }
         gestureStartOffsetY = scrollView.contentOffset.y
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView === chipCollectionView {
+            lastStripDeltaX = scrollView.contentOffset.x - stripGestureStartX
+            updateMetricsDisplay(
+                contentOffsetY: tableView.contentOffset.y,
+                viewportHeight: tableView.frame.size.height,
+                deltaY: lastScrollDeltaY
+            )
+            return
+        }
         guard scrollView === tableView else { return }
         guard Self.perFrameDiagnostics else { return }
 

@@ -30,6 +30,12 @@ class _ScrollBaselinePageState extends State<ScrollBaselinePage> {
   double _gestureStartOffsetY = 0;
   String _scrollSource = 'none';
   String _lastTapped = 'none';
+  // Horizontal chip strip: its own page step and viewport width, so a results
+  // sheet can derive the strip's page count (content width is a constant:
+  // chipCount*chipWidth + (chipCount-1)*chipSpacing + 2*16 = 2584 pt).
+  double _stripDeltaX = 0;
+  double _stripViewportWidth = 0;
+  double _stripGestureStartX = 0;
 
   double get _ratio => _viewportHeight > 0 ? _deltaY / _viewportHeight : 0;
 
@@ -38,6 +44,23 @@ class _ScrollBaselinePageState extends State<ScrollBaselinePage> {
     setState(() {
       _contentOffsetY = metrics.pixels;
       _viewportHeight = metrics.viewportDimension;
+    });
+    return false;
+  }
+
+  bool _handleStripNotification(ScrollNotification notification) {
+    final ScrollMetrics metrics = notification.metrics;
+    if (notification is ScrollStartNotification) {
+      _stripGestureStartX = metrics.pixels;
+      return false;
+    }
+    if (notification is! ScrollUpdateNotification &&
+        notification is! ScrollEndNotification) {
+      return false;
+    }
+    setState(() {
+      _stripViewportWidth = metrics.viewportDimension;
+      _stripDeltaX = metrics.pixels - _stripGestureStartX;
     });
     return false;
   }
@@ -98,6 +121,8 @@ class _ScrollBaselinePageState extends State<ScrollBaselinePage> {
               deltaY: _deltaY,
               ratio: _ratio,
               viewportHeight: _viewportHeight,
+              stripDeltaX: _stripDeltaX,
+              stripViewportWidth: _stripViewportWidth,
               lastTapped: _lastTapped,
             ),
             // Horizontal chip strip: exercises ScrollLeft/ScrollRight and a
@@ -106,18 +131,21 @@ class _ScrollBaselinePageState extends State<ScrollBaselinePage> {
             // targets the vertical list below.
             SizedBox(
               height: chipStripHeight,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                itemCount: chipCount,
-                itemBuilder: (BuildContext context, int index) => Padding(
-                  padding: EdgeInsets.only(
-                    right: index == chipCount - 1 ? 0 : chipSpacing,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _handleStripNotification,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
                   ),
-                  child: _Chip(index: index),
+                  itemCount: chipCount,
+                  itemBuilder: (BuildContext context, int index) => Padding(
+                    padding: EdgeInsets.only(
+                      right: index == chipCount - 1 ? 0 : chipSpacing,
+                    ),
+                    child: _Chip(index: index),
+                  ),
                 ),
               ),
             ),
@@ -153,6 +181,8 @@ class _MetricsHeader extends StatelessWidget {
     required this.deltaY,
     required this.ratio,
     required this.viewportHeight,
+    required this.stripDeltaX,
+    required this.stripViewportWidth,
     required this.lastTapped,
   });
 
@@ -160,6 +190,8 @@ class _MetricsHeader extends StatelessWidget {
   final double deltaY;
   final double ratio;
   final double viewportHeight;
+  final double stripDeltaX;
+  final double stripViewportWidth;
   final String lastTapped;
 
   @override
@@ -189,7 +221,9 @@ class _MetricsHeader extends StatelessWidget {
               text:
                   'last scroll: ${deltaY.round()} pt = '
                   '${(ratio * 100).round()}% of '
-                  '${viewportHeight.round()} pt viewport',
+                  '${viewportHeight.round()} pt viewport · '
+                  'strip: ${stripDeltaX.round()} pt of '
+                  '${stripViewportWidth.round()} pt',
             ),
             _MetricLabel(text: 'last tapped: $lastTapped', secondary: true),
           ],
