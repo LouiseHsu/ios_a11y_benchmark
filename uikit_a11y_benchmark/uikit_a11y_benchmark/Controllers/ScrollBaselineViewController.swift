@@ -160,10 +160,15 @@ final class ScrollBaselineViewController: UIViewController {
     ) {
         let ratio = viewportHeight > 0 ? (deltaY / viewportHeight) : 0
         offsetYLabel.text = String(format: "contentOffset.y: %.1f", contentOffsetY)
+        // S and V in one line so a results sheet can derive exact row ranges:
+        // after k page scrolls the visible rect is [k*S, k*S + V]; UIKit
+        // announces rows floor(kS/72)+1 to ceil((kS+V)/72) and focuses the
+        // first intersecting row.
         scrollLabel.text = String(
-            format: "last scroll: %.0f pt = %.0f%% of viewport",
+            format: "last scroll: %.0f pt = %.0f%% of %.0f pt viewport",
             deltaY,
-            ratio * 100.0
+            ratio * 100.0,
+            viewportHeight
         )
         lastTappedLabel.text = "last tapped: \(lastTapped)"
     }

@@ -97,6 +97,7 @@ class _ScrollBaselinePageState extends State<ScrollBaselinePage> {
               contentOffsetY: _contentOffsetY,
               deltaY: _deltaY,
               ratio: _ratio,
+              viewportHeight: _viewportHeight,
               lastTapped: _lastTapped,
             ),
             // Horizontal chip strip: exercises ScrollLeft/ScrollRight and a
@@ -151,12 +152,14 @@ class _MetricsHeader extends StatelessWidget {
     required this.contentOffsetY,
     required this.deltaY,
     required this.ratio,
+    required this.viewportHeight,
     required this.lastTapped,
   });
 
   final double contentOffsetY;
   final double deltaY;
   final double ratio;
+  final double viewportHeight;
   final String lastTapped;
 
   @override
@@ -178,10 +181,15 @@ class _MetricsHeader extends StatelessWidget {
             _MetricLabel(
               text: 'contentOffset.y: ${contentOffsetY.toStringAsFixed(1)}',
             ),
+            // S and V in one line so a results sheet can derive exact row
+            // ranges: after k page scrolls the visible rect is
+            // [k*S, k*S + V]; UIKit announces rows floor(kS/72)+1 to
+            // ceil((kS+V)/72) and focuses the first intersecting row.
             _MetricLabel(
               text:
                   'last scroll: ${deltaY.round()} pt = '
-                  '${(ratio * 100).round()}% of viewport',
+                  '${(ratio * 100).round()}% of '
+                  '${viewportHeight.round()} pt viewport',
             ),
             _MetricLabel(text: 'last tapped: $lastTapped', secondary: true),
           ],

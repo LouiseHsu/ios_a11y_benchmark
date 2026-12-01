@@ -92,7 +92,7 @@ void main() {
     final Text scrollLine = tester.widget<Text>(
       find.textContaining('last scroll:'),
     );
-    expect(scrollLine.data, contains('% of viewport'));
+    expect(scrollLine.data, contains('pt viewport'));
 
     // Activation reaches the app and is visible in the header.
     await tester.tap(find.text('Item #5'));
