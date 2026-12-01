@@ -3,19 +3,6 @@ import os
 
 final class ScrollBaselineViewController: UIViewController {
 
-    // MARK: Bisection toggles (temporary)
-    //
-    // The stock-table control announces "Rows A to B of N" on every page scroll
-    // except the one that reaches the top. This screen is silent on ~90% of
-    // upward page scrolls. Flip these one at a time to find which addition
-    // causes it:
-    //   1. perFrameDiagnostics = false  → scrollViewDidScroll returns immediately
-    //      (no label updates, no logging on the scroll path).
-    //   2. showChipStrip = false        → the horizontal UICollectionView is not
-    //      added; the table is pinned directly under the metrics header.
-    private static let perFrameDiagnostics = true
-    private static let showChipStrip = true
-
     private static let cellReuseIdentifier = "ScrollBaselineCell"
     private static let chipCellReuseIdentifier = "ScrollBaselineChipCell"
     private static let rowCount = 100
@@ -54,9 +41,7 @@ final class ScrollBaselineViewController: UIViewController {
         view.backgroundColor = .systemBackground
 
         configureHeader()
-        if Self.showChipStrip {
-            configureChipStrip()
-        }
+        configureChipStrip()
         configureTableView()
         updateMetricsDisplay(contentOffsetY: 0, viewportHeight: 0, deltaY: 0)
     }
@@ -149,11 +134,8 @@ final class ScrollBaselineViewController: UIViewController {
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: Self.cellReuseIdentifier)
         view.addSubview(tableView)
 
-        let tableTop: NSLayoutYAxisAnchor = Self.showChipStrip
-            ? chipCollectionView.bottomAnchor
-            : headerContainerView.bottomAnchor
         NSLayoutConstraint.activate([
-            tableView.topAnchor.constraint(equalTo: tableTop),
+            tableView.topAnchor.constraint(equalTo: chipCollectionView.bottomAnchor),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -297,7 +279,6 @@ extension ScrollBaselineViewController: UITableViewDelegate {
             return
         }
         guard scrollView === tableView else { return }
-        guard Self.perFrameDiagnostics else { return }
 
         let currentOffsetY = scrollView.contentOffset.y
         let deltaY = currentOffsetY - gestureStartOffsetY
