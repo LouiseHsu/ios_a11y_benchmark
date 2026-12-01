@@ -221,11 +221,15 @@ class _MetricsHeader extends StatelessWidget {
               text:
                   'last scroll: ${deltaY.round()} pt = '
                   '${(ratio * 100).round()}% of '
-                  '${viewportHeight.round()} pt viewport · '
-                  'strip: ${stripDeltaX.round()} pt of '
-                  '${stripViewportWidth.round()} pt',
+                  '${viewportHeight.round()} pt',
             ),
-            _MetricLabel(text: 'last tapped: $lastTapped', secondary: true),
+            _MetricLabel(
+              text:
+                  'strip: ${stripDeltaX.round()} of '
+                  '${stripViewportWidth.round()} pt · '
+                  'last tapped: $lastTapped',
+              secondary: true,
+            ),
           ],
         ),
       ),

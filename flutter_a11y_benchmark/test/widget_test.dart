@@ -82,7 +82,7 @@ void main() {
     await openScreen(tester, 'Scroll Baseline');
 
     expect(metricValue(tester, 'contentOffset.y:'), 0);
-    expect(find.text('last tapped: none'), findsOneWidget);
+    expect(find.textContaining('last tapped: none'), findsOneWidget);
 
     await tester.drag(find.text('Item #3'), const Offset(0, -300));
     await tester.pumpAndSettle();
@@ -92,12 +92,12 @@ void main() {
     final Text scrollLine = tester.widget<Text>(
       find.textContaining('last scroll:'),
     );
-    expect(scrollLine.data, contains('pt viewport'));
+    expect(scrollLine.data, contains('% of'));
 
     // Activation reaches the app and is visible in the header.
     await tester.tap(find.text('Item #5'));
     await tester.pumpAndSettle();
-    expect(find.text('last tapped: Item #5'), findsOneWidget);
+    expect(find.textContaining('last tapped: Item #5'), findsOneWidget);
     handle.dispose();
   });
 

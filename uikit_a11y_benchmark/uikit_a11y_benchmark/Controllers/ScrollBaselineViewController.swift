@@ -172,14 +172,17 @@ final class ScrollBaselineViewController: UIViewController {
         // announces rows floor(kS/72)+1 to ceil((kS+V)/72) and focuses the
         // first intersecting row.
         scrollLabel.text = String(
-            format: "last scroll: %.0f pt = %.0f%% of %.0f pt viewport · strip: %.0f pt of %.0f pt",
+            format: "last scroll: %.0f pt = %.0f%% of %.0f pt",
             deltaY,
             ratio * 100.0,
-            viewportHeight,
-            lastStripDeltaX,
-            chipCollectionView.frame.size.width
+            viewportHeight
         )
-        lastTappedLabel.text = "last tapped: \(lastTapped)"
+        lastTappedLabel.text = String(
+            format: "strip: %.0f of %.0f pt · last tapped: %@",
+            lastStripDeltaX,
+            chipCollectionView.frame.size.width,
+            lastTapped
+        )
     }
 }
 
@@ -266,7 +269,11 @@ extension ScrollBaselineViewController: UITableViewDelegate {
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         lastTapped = "Item #\(indexPath.row)"
-        lastTappedLabel.text = "last tapped: \(lastTapped)"
+        updateMetricsDisplay(
+            contentOffsetY: tableView.contentOffset.y,
+            viewportHeight: tableView.frame.size.height,
+            deltaY: lastScrollDeltaY
+        )
         Self.logger.info("[ScrollBaseline] Row tapped: Item #\(indexPath.row)")
     }
 
