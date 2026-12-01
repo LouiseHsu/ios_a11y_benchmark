@@ -175,6 +175,10 @@ final class HostedTableControlViewController: UIViewController, UITableViewDataS
 
     private static let headerHeight: CGFloat = 0
     private static let headerLabelCount = 0
+    /// G. headerHeight = 0, pinToSafeArea = true → table starts at the safe-area
+    /// top (below the nav bar, no top content inset) instead of extending under
+    /// it. Separates "table not at screen top" from "table has no bar inset".
+    private static let pinToSafeArea = false
 
     private static let cellReuseIdentifier = "HostedTableControlCell"
     private static let rowCount = 100
@@ -219,7 +223,7 @@ final class HostedTableControlViewController: UIViewController, UITableViewDataS
         // With headerHeight == 0 the table is pinned to view.top, exactly like a
         // UITableViewController's view; otherwise it starts below the header,
         // which itself starts at the safe area, like Scroll Baseline.
-        let headerTop: NSLayoutYAxisAnchor = Self.headerHeight == 0
+        let headerTop: NSLayoutYAxisAnchor = (Self.headerHeight == 0 && !Self.pinToSafeArea)
             ? view.topAnchor
             : view.safeAreaLayoutGuide.topAnchor
         NSLayoutConstraint.activate([
