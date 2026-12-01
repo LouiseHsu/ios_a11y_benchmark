@@ -23,11 +23,12 @@ final class ScrollBaselineViewController: UIViewController {
     private static let logger = Logger(subsystem: "com.example.uikit-a11y-benchmark", category: "ScrollBaseline")
 
     private let headerContainerView = UIView()
+    // Three lines a tester can read without a console: did a scroll happen,
+    // how far the last gesture moved as a fraction of the viewport, and did
+    // activation reach the app. Page/row status is left to the system.
     private let offsetYLabel = UILabel()
-    private let heightLabel = UILabel()
-    private let deltaLabel = UILabel()
-    private let ratioLabel = UILabel()
-    private let pageScrolledLabel = UILabel()
+    private let scrollLabel = UILabel()
+    private let lastTappedLabel = UILabel()
     private let chipCollectionView: UICollectionView = {
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
@@ -38,10 +39,9 @@ final class ScrollBaselineViewController: UIViewController {
     }()
     private let tableView = UITableView(frame: .zero, style: .plain)
 
-    private var previousFrameOffsetY: CGFloat = 0
     private var gestureStartOffsetY: CGFloat = 0
     private var lastScrollDeltaY: CGFloat = 0
-    private var lastStepDeltaY: CGFloat = 0
+    private var lastTapped = "none"
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -53,7 +53,7 @@ final class ScrollBaselineViewController: UIViewController {
             configureChipStrip()
         }
         configureTableView()
-        updateMetricsDisplay(contentOffsetY: 0, viewportHeight: 0, deltaY: 0, stepDeltaY: 0)
+        updateMetricsDisplay(contentOffsetY: 0, viewportHeight: 0, deltaY: 0)
     }
 
     override func viewDidLayoutSubviews() {
@@ -61,8 +61,7 @@ final class ScrollBaselineViewController: UIViewController {
         updateMetricsDisplay(
             contentOffsetY: tableView.contentOffset.y,
             viewportHeight: tableView.frame.size.height,
-            deltaY: lastScrollDeltaY,
-            stepDeltaY: lastStepDeltaY
+            deltaY: lastScrollDeltaY
         )
     }
 
@@ -72,21 +71,18 @@ final class ScrollBaselineViewController: UIViewController {
 
         let metricsStack = UIStackView(arrangedSubviews: [
             offsetYLabel,
-            heightLabel,
-            deltaLabel,
-            ratioLabel,
-            pageScrolledLabel,
+            scrollLabel,
+            lastTappedLabel,
         ])
         metricsStack.translatesAutoresizingMaskIntoConstraints = false
         metricsStack.axis = .vertical
         metricsStack.spacing = 4
 
-        for label in [offsetYLabel, heightLabel, deltaLabel, ratioLabel, pageScrolledLabel] {
+        for label in [offsetYLabel, scrollLabel, lastTappedLabel] {
             label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
             label.textColor = .label
         }
-        pageScrolledLabel.textColor = .secondaryLabel
-        pageScrolledLabel.text = "Page Scroll Status: Page 1 of 1"
+        lastTappedLabel.textColor = .secondaryLabel
 
         let separator = UIView()
         separator.translatesAutoresizingMaskIntoConstraints = false
@@ -157,37 +153,19 @@ final class ScrollBaselineViewController: UIViewController {
         ])
     }
 
-    // On-screen diagnostic only. VoiceOver's own "Page X of Y" scroll status is
-    // deliberately left to the system; nothing here feeds UIAccessibility.
-    private func computePageScrollStatus(for scrollView: UIScrollView) -> String {
-        let viewportHeight = max(1, scrollView.frame.size.height)
-        let contentHeight = max(viewportHeight, scrollView.contentSize.height)
-        let totalPages = max(1, Int(ceil(contentHeight / viewportHeight)))
-        let currentPage = min(
-            totalPages,
-            max(1, Int(floor((scrollView.contentOffset.y + viewportHeight * 0.5) / viewportHeight)) + 1)
-        )
-        return "Page \(currentPage) of \(totalPages)"
-    }
-
     private func updateMetricsDisplay(
         contentOffsetY: CGFloat,
         viewportHeight: CGFloat,
-        deltaY: CGFloat,
-        stepDeltaY: CGFloat
+        deltaY: CGFloat
     ) {
         let ratio = viewportHeight > 0 ? (deltaY / viewportHeight) : 0
-        let pageStatus = computePageScrollStatus(for: tableView)
-
         offsetYLabel.text = String(format: "contentOffset.y: %.1f", contentOffsetY)
-        heightLabel.text = String(format: "frame.size.height: %.1f", viewportHeight)
-        deltaLabel.text = String(format: "deltaY: %.1f (step: %.1f)", deltaY, stepDeltaY)
-        ratioLabel.text = String(
-            format: "deltaY / viewportHeight: %.3f (%.1f%%)",
-            ratio,
+        scrollLabel.text = String(
+            format: "last scroll: %.0f pt = %.0f%% of viewport",
+            deltaY,
             ratio * 100.0
         )
-        pageScrolledLabel.text = "Page Scroll Status: \(pageStatus)"
+        lastTappedLabel.text = "last tapped: \(lastTapped)"
     }
 }
 
@@ -273,8 +251,9 @@ extension ScrollBaselineViewController: UITableViewDelegate {
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+        lastTapped = "Item #\(indexPath.row)"
+        lastTappedLabel.text = "last tapped: \(lastTapped)"
         Self.logger.info("[ScrollBaseline] Row tapped: Item #\(indexPath.row)")
-        print("[ScrollBaseline] Row tapped: Item #\(indexPath.row)")
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -287,34 +266,21 @@ extension ScrollBaselineViewController: UITableViewDelegate {
         guard Self.perFrameDiagnostics else { return }
 
         let currentOffsetY = scrollView.contentOffset.y
-        let stepDeltaY = currentOffsetY - previousFrameOffsetY
-        previousFrameOffsetY = currentOffsetY
-
         let deltaY = currentOffsetY - gestureStartOffsetY
         lastScrollDeltaY = deltaY
-        lastStepDeltaY = stepDeltaY
-
-        let viewportHeight = scrollView.frame.size.height
-        let ratio = viewportHeight > 0 ? (deltaY / viewportHeight) : 0
-
         updateMetricsDisplay(
             contentOffsetY: currentOffsetY,
-            viewportHeight: viewportHeight,
-            deltaY: deltaY,
-            stepDeltaY: stepDeltaY
+            viewportHeight: scrollView.frame.size.height,
+            deltaY: deltaY
         )
+    }
 
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        guard scrollView === tableView else { return }
+        let viewportHeight = scrollView.frame.size.height
+        let ratio = viewportHeight > 0 ? (lastScrollDeltaY / viewportHeight) : 0
         Self.logger.info(
-            "[ScrollBaseline] contentOffset.y=\(currentOffsetY, format: .fixed(precision: 1)) frame.size.height=\(viewportHeight, format: .fixed(precision: 1)) deltaY=\(deltaY, format: .fixed(precision: 1)) ratio=\(ratio, format: .fixed(precision: 3))"
-        )
-        print(
-            String(
-                format: "[ScrollBaseline] contentOffset.y=%.1f frame.size.height=%.1f deltaY=%.1f ratio=%.3f",
-                currentOffsetY,
-                viewportHeight,
-                deltaY,
-                ratio
-            )
+            "[ScrollBaseline] scroll ended contentOffset.y=\(scrollView.contentOffset.y, format: .fixed(precision: 1)) deltaY=\(self.lastScrollDeltaY, format: .fixed(precision: 1)) ratio=\(ratio, format: .fixed(precision: 3))"
         )
     }
 

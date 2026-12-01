@@ -81,15 +81,23 @@ void main() {
     final SemanticsHandle handle = tester.ensureSemantics();
     await openScreen(tester, 'Scroll Baseline');
 
-    expect(metricValue(tester, 'frame.size.height:'), greaterThan(0));
     expect(metricValue(tester, 'contentOffset.y:'), 0);
+    expect(find.text('last tapped: none'), findsOneWidget);
 
     await tester.drag(find.text('Item #3'), const Offset(0, -300));
     await tester.pumpAndSettle();
 
     expect(metricValue(tester, 'contentOffset.y:'), greaterThan(0));
-    expect(metricValue(tester, 'deltaY:'), greaterThan(0));
-    expect(metricValue(tester, 'deltaY / viewportHeight:'), greaterThan(0));
+    expect(metricValue(tester, 'last scroll:'), greaterThan(0));
+    final Text scrollLine = tester.widget<Text>(
+      find.textContaining('last scroll:'),
+    );
+    expect(scrollLine.data, contains('% of viewport'));
+
+    // Activation reaches the app and is visible in the header.
+    await tester.tap(find.text('Item #5'));
+    await tester.pumpAndSettle();
+    expect(find.text('last tapped: Item #5'), findsOneWidget);
     handle.dispose();
   });
 
@@ -304,9 +312,7 @@ void main() {
       expect(liveData.flagsCollection.isLiveRegion, isTrue);
 
       final SemanticsData bottomField = tester
-          .getSemantics(
-            find.widgetWithText(CupertinoTextField, 'Password'),
-          )
+          .getSemantics(find.widgetWithText(CupertinoTextField, 'Password'))
           .getSemanticsData();
       expect(bottomField.flagsCollection.isTextField, isTrue);
       expect(bottomField.flagsCollection.isObscured, isTrue);
@@ -640,10 +646,9 @@ void v3Tests() {
   Iterable<SemanticsNode> traversal(WidgetTester tester) =>
       tester.semantics.simulatedAccessibilityTraversal();
 
-  SemanticsNode mergedNode(WidgetTester tester, String label) =>
-      traversal(tester).singleWhere(
-        (SemanticsNode n) => n.getSemanticsData().label == label,
-      );
+  SemanticsNode mergedNode(WidgetTester tester, String label) => traversal(
+    tester,
+  ).singleWhere((SemanticsNode n) => n.getSemanticsData().label == label);
 
   testWidgets('more controls: unlabeled tappable emits tap with no label', (
     WidgetTester tester,
@@ -652,7 +657,10 @@ void v3Tests() {
     await openSection(tester, 'More Controls');
 
     expect(
-      mergedNode(tester, 'More Controls').getSemanticsData().flagsCollection.isHeader,
+      mergedNode(
+        tester,
+        'More Controls',
+      ).getSemanticsData().flagsCollection.isHeader,
       isTrue,
     );
 

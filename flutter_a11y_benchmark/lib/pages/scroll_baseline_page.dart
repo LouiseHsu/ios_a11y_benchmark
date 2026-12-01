@@ -1,17 +1,14 @@
-import 'dart:math' as math;
-
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 /// 100-row list with a pinned metrics header.
 ///
-/// UIKit twin: `ScrollBaselineViewController`. The header shows
-/// `contentOffset.y`, `frame.size.height`, the per-gesture scroll delta (Δy),
-/// `Δy / viewportHeight` (native VoiceOver page scrolls move ~100% of the
-/// viewport, Flutter's semantic scroll actions move 80%), and the computed
-/// "Page X of Y" status. iOS lets `UIScrollViewAccessibilityDelegate` feed
-/// that status into `UIAccessibilityPageScrolledNotification`; Flutter's iOS
-/// embedder posts that notification with an empty string, so here the status
-/// is only displayed — which is exactly the gap this screen benchmarks.
+/// UIKit twin: `ScrollBaselineViewController`. The header shows three lines a
+/// tester can read without a console: `contentOffset.y` (did a scroll happen;
+/// scroll-to-top), the last scroll gesture as `pt = % of viewport` (native
+/// VoiceOver page scrolls move ~100% of the viewport, Flutter's semantic
+/// scroll actions move 80%), and `last tapped: Item #N` (did activation reach
+/// the app). Page/row status announcements are left entirely to the system;
+/// nothing here feeds UIAccessibility.
 class ScrollBaselinePage extends StatefulWidget {
   const ScrollBaselinePage({super.key});
 
@@ -29,43 +26,25 @@ class _ScrollBaselinePageState extends State<ScrollBaselinePage> {
 
   double _contentOffsetY = 0;
   double _viewportHeight = 0;
-  double _contentHeight = 0;
   double _deltaY = 0;
-  double _stepDeltaY = 0;
   double _gestureStartOffsetY = 0;
-  double _previousFrameOffsetY = 0;
   String _scrollSource = 'none';
+  String _lastTapped = 'none';
 
   double get _ratio => _viewportHeight > 0 ? _deltaY / _viewportHeight : 0;
-
-  int get _totalPages {
-    if (_viewportHeight <= 0) {
-      return 1;
-    }
-    final double contentHeight = math.max(_contentHeight, _viewportHeight);
-    return math.max(1, (contentHeight / _viewportHeight).ceil());
-  }
-
-  int get _currentPage {
-    if (_viewportHeight <= 0) {
-      return 1;
-    }
-    final int page =
-        ((_contentOffsetY + _viewportHeight * 0.5) / _viewportHeight).floor() +
-        1;
-    return math.min(_totalPages, math.max(1, page));
-  }
-
-  String get _pageStatus => 'Page $_currentPage of $_totalPages';
 
   bool _handleMetricsNotification(ScrollMetricsNotification notification) {
     final ScrollMetrics metrics = notification.metrics;
     setState(() {
       _contentOffsetY = metrics.pixels;
       _viewportHeight = metrics.viewportDimension;
-      _contentHeight = metrics.maxScrollExtent + metrics.viewportDimension;
     });
     return false;
+  }
+
+  void _handleRowTapped(int index) {
+    setState(() => _lastTapped = 'Item #$index');
+    debugPrint('[ScrollBaseline] Row tapped: Item #$index');
   }
 
   bool _handleScrollNotification(ScrollNotification notification) {
@@ -85,26 +64,20 @@ class _ScrollBaselinePageState extends State<ScrollBaselinePage> {
     }
 
     final double currentOffsetY = metrics.pixels;
-    final double stepDeltaY = currentOffsetY - _previousFrameOffsetY;
-    _previousFrameOffsetY = currentOffsetY;
     final double deltaY = currentOffsetY - _gestureStartOffsetY;
 
     setState(() {
       _contentOffsetY = currentOffsetY;
       _viewportHeight = metrics.viewportDimension;
-      _contentHeight = metrics.maxScrollExtent + metrics.viewportDimension;
       _deltaY = deltaY;
-      _stepDeltaY = stepDeltaY;
     });
 
-    debugPrint(
-      '[ScrollBaseline] contentOffset.y=${currentOffsetY.toStringAsFixed(1)} '
-      'frame.size.height=${_viewportHeight.toStringAsFixed(1)} '
-      'deltaY=${deltaY.toStringAsFixed(1)} ratio=${_ratio.toStringAsFixed(3)} '
-      'source=$_scrollSource',
-    );
     if (notification is ScrollEndNotification) {
-      debugPrint('[ScrollBaseline] scroll ended → $_pageStatus');
+      debugPrint(
+        '[ScrollBaseline] scroll ended contentOffset.y=${currentOffsetY.toStringAsFixed(1)} '
+        'deltaY=${deltaY.toStringAsFixed(1)} ratio=${_ratio.toStringAsFixed(3)} '
+        'source=$_scrollSource',
+      );
     }
     return false;
   }
@@ -122,11 +95,9 @@ class _ScrollBaselinePageState extends State<ScrollBaselinePage> {
           children: <Widget>[
             _MetricsHeader(
               contentOffsetY: _contentOffsetY,
-              viewportHeight: _viewportHeight,
               deltaY: _deltaY,
-              stepDeltaY: _stepDeltaY,
               ratio: _ratio,
-              pageStatus: _pageStatus,
+              lastTapped: _lastTapped,
             ),
             // Horizontal chip strip: exercises ScrollLeft/ScrollRight and a
             // nested FlutterSemanticsScrollView (status-bar-tap interception,
@@ -162,7 +133,7 @@ class _ScrollBaselinePageState extends State<ScrollBaselinePage> {
                       itemExtent: rowHeight,
                       itemCount: rowCount,
                       itemBuilder: (BuildContext context, int index) =>
-                          _BaselineRow(index: index),
+                          _BaselineRow(index: index, onTap: _handleRowTapped),
                     ),
                   ),
                 ),
@@ -178,19 +149,15 @@ class _ScrollBaselinePageState extends State<ScrollBaselinePage> {
 class _MetricsHeader extends StatelessWidget {
   const _MetricsHeader({
     required this.contentOffsetY,
-    required this.viewportHeight,
     required this.deltaY,
-    required this.stepDeltaY,
     required this.ratio,
-    required this.pageStatus,
+    required this.lastTapped,
   });
 
   final double contentOffsetY;
-  final double viewportHeight;
   final double deltaY;
-  final double stepDeltaY;
   final double ratio;
-  final String pageStatus;
+  final String lastTapped;
 
   @override
   Widget build(BuildContext context) {
@@ -212,22 +179,11 @@ class _MetricsHeader extends StatelessWidget {
               text: 'contentOffset.y: ${contentOffsetY.toStringAsFixed(1)}',
             ),
             _MetricLabel(
-              text: 'frame.size.height: ${viewportHeight.toStringAsFixed(1)}',
-            ),
-            _MetricLabel(
               text:
-                  'deltaY: ${deltaY.toStringAsFixed(1)} '
-                  '(step: ${stepDeltaY.toStringAsFixed(1)})',
+                  'last scroll: ${deltaY.round()} pt = '
+                  '${(ratio * 100).round()}% of viewport',
             ),
-            _MetricLabel(
-              text:
-                  'deltaY / viewportHeight: ${ratio.toStringAsFixed(3)} '
-                  '(${(ratio * 100).toStringAsFixed(1)}%)',
-            ),
-            _MetricLabel(
-              text: 'Page Scroll Status: $pageStatus',
-              secondary: true,
-            ),
+            _MetricLabel(text: 'last tapped: $lastTapped', secondary: true),
           ],
         ),
       ),
@@ -294,9 +250,10 @@ class _Chip extends StatelessWidget {
 /// with a default content configuration. No semantics are added: whatever
 /// Flutter produces for the two texts is what the benchmark compares.
 class _BaselineRow extends StatelessWidget {
-  const _BaselineRow({required this.index});
+  const _BaselineRow({required this.index, required this.onTap});
 
   final int index;
+  final ValueChanged<int> onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -305,11 +262,12 @@ class _BaselineRow extends StatelessWidget {
     final Color secondaryColor = CupertinoColors.secondaryLabel.resolveFrom(
       context,
     );
-    // Tappable like a selectable UITableViewCell (the UIKit twin logs
-    // didSelectRowAt), so Voice Control treats rows as actionable on both sides.
+    // Tappable like a selectable UITableViewCell (the UIKit twin records
+    // didSelectRowAt in the header), so Voice Control treats rows as
+    // actionable on both sides and activation is visible on screen.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => debugPrint('[ScrollBaseline] Row tapped: Item #$index'),
+      onTap: () => onTap(index),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
